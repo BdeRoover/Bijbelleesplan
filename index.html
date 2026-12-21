@@ -2,7 +2,7 @@
 <html lang="nl">
 <head>
 <meta charset="utf-8">
-<title>Bijbelleesplan 5x5x5</title>
+<title>Bijbelleesplan NT</title>
 <meta name="description" content="Gedeeld bijbelleesplan: het Nieuwe Testament in een jaar, vijf dagen per week een hoofdstuk.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#f4f6fb" media="(prefers-color-scheme:light)">
@@ -91,7 +91,7 @@ footer{border-top:1px solid var(--line);color:var(--soft);font-size:14px}
 </head>
 <body>
 <header id="top" class="band"><div class="in">
-<h1>Bijbelleesplan 5x5x5</h1>
+<h1>Bijbelleesplan NT</h1>
 <p id="datum"></p><p id="wat"></p><p id="uitleg"></p>
 <button id="lees" hidden></button>
 <div id="week" aria-label="Deze zeven dagen"></div>
@@ -392,7 +392,7 @@ async function kopieer(tekst){
 }
 $("kopieer").onclick=()=>kopieer(link());
 $("kopieercode").onclick=()=>kopieer($("code").textContent);
-$("deel").onclick=()=>navigator.share({title:"Bijbelleesplan 5x5x5",text:"Lees je mee?",url:link()}).catch(()=>{});
+$("deel").onclick=()=>navigator.share({title:"Bijbelleesplan NT",text:"Lees je mee?",url:link()}).catch(()=>{});
 $("mijncode").onclick=()=>{toonCode=!toonCode;teken()};
 $("bij").onchange=()=>{kiesGedachte($("bij").value);tekenGedachten()};
 $("gedachte").oninput=()=>{getikt=true;$("gedeeld").textContent=""};
