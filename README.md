@@ -22,6 +22,7 @@ De uitnodigingslink is `https://<gebruiker>.github.io/<repository>/#<groepscode>
 
 - De groepscode moet minstens 20 tekens zijn en als document onder `groups` bestaan. Wie de code heeft, ziet alle deelnemers.
 - Ieder wijzigt of verwijdert alleen zichzelf.
+- Gedachten bij een hoofdstuk zijn zichtbaar voor de hele groep; ieder heeft er een per hoofdstuk per jaar.
 - Elke deelnemer krijgt een herstelcode (100 bits) om op een andere telefoon verder te gaan. Die is niet op te vragen of op te sommen.
 - Een code intrekken: verwijder het document `groups/<code>`. De gegevens eronder blijven bewaard maar zijn niet meer bereikbaar.
 - Als beheerder kun je in de Firebase-console alles zien en verwijderen.
@@ -33,6 +34,7 @@ groups/{code}
   readers/{id}    name, years.y2026["1221"] = 1 of 0
   devices/{uid}   reader, key        (alleen zelf leesbaar)
   secrets/{key}   reader             (wel opzoeken, niet opsommen)
+  thoughts/{id}   reader, year, day, text (max. 500), at
 ```
 
 De regels kennen de 260 leesdagen en de jaren 2025 t/m 2040. Verander je het leesplan in `index.html`, pas dan `firestore.rules` mee aan.

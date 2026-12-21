@@ -51,6 +51,16 @@ summary{cursor:pointer;list-style:none}summary::-webkit-details-marker{display:n
 .acties{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px;align-items:center}
 #code{font:600 18px/1.6 ui-monospace,monospace;overflow-wrap:anywhere;user-select:all;margin:8px 0}
 
+/* gedachten */
+#deelvorm{display:grid;gap:10px;margin-bottom:16px}
+#deelvorm select{width:100%;font-weight:600}
+#gedachte{width:100%;min-height:96px;resize:vertical;font:inherit;font-size:16px;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:12px 16px}
+#deelrij{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+#gedachten{list-style:none;margin:0;padding:0}
+#gedachten li{background:var(--card);border-radius:18px;padding:14px 16px;margin-bottom:10px}
+#gedachten b{overflow-wrap:anywhere}#gedachten .bij{font-size:13px;color:var(--soft)}
+#gedachten .tekst{white-space:pre-wrap;overflow-wrap:anywhere;margin-top:6px}
+
 /* leesplan */
 #pkop{display:flex;flex-wrap:wrap;justify-content:space-between;gap:10px}
 #maanden{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px;margin-bottom:16px}
@@ -100,6 +110,18 @@ footer{border-top:1px solid var(--line);color:var(--soft);font-size:14px}
 <p id="code"></p><button id="kopieercode">Code kopiëren</button>
 </div>
 </div></section>
+<section id="denken" class="band" hidden><div class="in">
+<h2>Gedachten</h2>
+<form id="deelvorm" hidden>
+<select id="bij" aria-label="Hoofdstuk"></select>
+<textarea id="gedachte" maxlength="500" required placeholder="Wat raakte je, of welke vraag heb je?" aria-label="Je gedachte"></textarea>
+<div id="deelrij"><button class="vol" id="deelknop">Delen</button><button type="button" id="weghalen" hidden>Verwijderen</button><span id="gedeeld" role="status" class="soft"></span></div>
+</form>
+<p id="denkstatus" class="soft"></p>
+<ol id="gedachten"></ol>
+<button id="meer" hidden>Meer tonen</button>
+</div></section>
+
 <section id="plan" class="band"><div class="in">
 <div id="pkop"><h2>Leesplan</h2><select id="jaar" aria-label="Jaar" hidden></select></div>
 <div id="maanden"></div>
@@ -156,6 +178,56 @@ const tel=(p,j)=>{const g=gedaan(p,j);return LEES.filter(x=>g[x.k]).length};
 const ik=()=>toestel?mensen.find(p=>p.id===toestel.reader):undefined;
 const kan=()=>klaar&&!!ik();
 const totNu=()=>jaar<nu.getFullYear()?LEES:LEES.filter(x=>x.k<=sleutel(nu));
+// Gedachten
+let gedachten=[],denkKlaar=false,denkFout=false,aantal=30,gekozen="",eigen=null,getikt=false,wegZeker=false,stopEigen=null,stopLijst=null,opties="";
+const denkId=k=>ik().id+"_y"+nu.getFullYear()+"_"+k;
+const hoofdstuk=k=>{const q=LEES.find(x=>x.k===k);return q?naamVan(q):""};
+function kiesGedachte(k){ // volg mijn eigen gedachte bij dit hoofdstuk
+  if(stopEigen){stopEigen();stopEigen=null}
+  gekozen=k;eigen=null;getikt=false;wegZeker=false;$("gedachte").value="";$("gedeeld").textContent="";
+  if(!k)return;
+  stopEigen=fb.onSnapshot(ref("thoughts",denkId(k)),s=>{
+    eigen=s.exists()?s.data():null;
+    if(!getikt)$("gedachte").value=eigen?eigen.text:"";
+    tekenGedachten();
+  },e=>console.error(e));
+}
+function volgGedachten(){
+  if(stopLijst)stopLijst();
+  stopLijst=fb.onSnapshot(fb.query(fb.collection(fb.db,"groups",groep,"thoughts"),fb.orderBy("at","desc"),fb.limit(aantal)),{includeMetadataChanges:true},s=>{
+    gedachten=s.docs.map(q=>({...q.data({serverTimestamps:"estimate"}),id:q.id}));denkFout=false;
+    if(!s.metadata.fromCache||s.size)denkKlaar=true;
+    tekenGedachten();
+  },e=>{console.error(e);denkFout=true;tekenGedachten()});
+}
+function tekenGedachten(){
+  const me=ik();
+  $("denken").hidden=!klaar;
+  if(!klaar)return;
+  // keuzelijst: de hoofdstukken van dit jaar tot en met vandaag, nieuwste eerst
+  const keuze=LEES.filter(x=>x.k<=sleutel(nu)).reverse();
+  $("deelvorm").hidden=!me||!keuze.length||denkFout;
+  if(me&&keuze.length&&!denkFout){
+    const nieuw=me.id+nu.getFullYear()+keuze.length;
+    if(nieuw!==opties){opties=nieuw;const was=gekozen;
+      $("bij").replaceChildren(...keuze.map(q=>new Option(`${naamVan(q)} (${q.d} ${MND[q.m]})`,q.k)));
+      const k=was&&keuze.some(q=>q.k===was)?was:keuze[0].k;$("bij").value=k;
+      if(k!==was||!stopEigen)kiesGedachte(k)}
+  }else if(opties){opties="";kiesGedachte("")}
+  $("deelknop").textContent=eigen?"Bijwerken":"Delen";$("weghalen").hidden=!eigen;$("weghalen").textContent=wegZeker?"Zeker verwijderen?":"Verwijderen";
+  const namen=new Map(mensen.map(p=>[p.id,p.name]));
+  const zichtbaar=gedachten.filter(g=>namen.has(g.reader)&&hoofdstuk(g.day));
+  $("denkstatus").textContent=denkFout?"Gedachten zijn nu niet beschikbaar.":!denkKlaar?"Gedachten laden…":zichtbaar.length?"":"Nog niemand heeft iets gedeeld.";
+  $("gedachten").replaceChildren(...zichtbaar.map(g=>{const li=document.createElement("li");
+    li.innerHTML=`<b></b><div class="bij"></div><p class="tekst"></p>`;
+    zetTekst(li.querySelector("b"),namen.get(g.reader)+(me&&g.reader===me.id?" (jij)":""));
+    const wanneer=g.at?g.at.toDate().toLocaleDateString("nl-NL",{day:"numeric",month:"long"}):"";
+    zetTekst(li.querySelector(".bij"),hoofdstuk(g.day)+(g.year!=="y"+nu.getFullYear()?" ("+String(g.year).slice(1)+")":"")+(wanneer?", gedeeld op "+wanneer:""));
+    zetTekst(li.querySelector(".tekst"),g.text);
+    return li}));
+  $("meer").hidden=gedachten.length<aantal;
+}
+
 // Namen komen van anderen: altijd als tekst plaatsen.
 const zetTekst=(el,t)=>{el.textContent=t};
 
@@ -186,7 +258,7 @@ function teken(){
     <div class="baan"><i style="width:${n/2.6}%"></i><u style="left:${doel/2.6}%"></u></div>
     <div class="kop soft"><span>${hs?(g[s]?"✓ Vandaag gelezen":"Vandaag nog niet gelezen"):Math.round(n/2.6)+"% gelezen"}</span><span>Per boek ▾</span></div></summary>
     <div class="boeken">${BOEKEN.map(([b,t])=>{const c=LEES.filter(q=>q.b===b&&g[q.k]).length;return `<span class="${c===t?"af":""}">${b} ${c===t?"✓":c+"/"+t}</span>`}).join("")}</div>
-    ${p.id===mijn?`<div class="acties"><button data-doe="naam">Naam wijzigen</button><button data-doe="wis">${wis?"Zeker? Alle vinkjes gaan weg":"Verwijderen"}</button></div>`:""}`;
+    ${p.id===mijn?`<div class="acties"><button data-doe="naam">Naam wijzigen</button><button data-doe="wis">${wis?"Zeker? Alle vinkjes en gedachten gaan weg":"Verwijderen"}</button></div>`:""}`;
     zetTekst(el.querySelector(".kop b"),(p.name||"Naamloos")+(p.id===mijn?" (jij)":""));
     return el}));
   if(!mensen.length){const p=document.createElement("p");p.className="soft";p.textContent=klaar?"Er doet nog niemand mee.":"Nog niets geladen.";$("groep").append(p)}
@@ -206,6 +278,7 @@ function teken(){
     zetTekst(el,wie.length>2?wie.length+" anderen":wie.join(", "))});
   const mis=me?totNu().filter(q=>!gedaan(me)[q.k]).length:0;
   $("inhaal").hidden=!kan()||(!mis&&!vorige);$("alles").hidden=!mis;$("alles").textContent=`Vink alles t/m ${jaar<hj?"31 december "+jaar:"vandaag"} af (${mis} open)`;$("terug").hidden=!vorige;
+  if(fb)tekenGedachten();
 }
 
 // Schrijven zonder op de server te wachten: Firestore toont de wijziging meteen en
@@ -254,8 +327,7 @@ $("groep").onclick=e=>{const b=e.target.closest("[data-doe]"),me=ik();if(!b||!me
   if(b.dataset.doe==="naam"){bewerk=true;$("naam").value=me.name;teken();$("naam").focus()}
   else if(!wis){wis=true;teken()}
   else{wis=false;vorige=null;bewerk=false;toonCode=false;
-    const w=fb.writeBatch(fb.db);w.delete(ref("readers",me.id));w.delete(ref("secrets",toestel.key));w.delete(ref("devices",uid));
-    schrijf(()=>w.commit())}};
+    verwijderMij(me.id,toestel.key)}};
 async function kopieer(tekst){
   try{await navigator.clipboard.writeText(tekst);$("gekopieerd").textContent="Gekopieerd."}
   catch{$("gekopieerd").textContent="Kopiëren lukte niet. Kopieer zelf: "+tekst}
@@ -265,6 +337,26 @@ $("kopieer").onclick=()=>kopieer(link());
 $("kopieercode").onclick=()=>kopieer($("code").textContent);
 $("deel").onclick=()=>navigator.share({title:"Bijbelleesplan 5x5x5",text:"Lees je mee?",url:link()}).catch(()=>{});
 $("mijncode").onclick=()=>{toonCode=!toonCode;teken()};
+$("bij").onchange=()=>{kiesGedachte($("bij").value);tekenGedachten()};
+$("gedachte").oninput=()=>{getikt=true;$("gedeeld").textContent=""};
+$("deelvorm").onsubmit=e=>{e.preventDefault();const t=$("gedachte").value.trim(),me=ik();if(!t||!me||!gekozen)return;
+  const d={reader:me.id,year:"y"+nu.getFullYear(),day:gekozen,text:t,at:fb.serverTimestamp()},id=denkId(gekozen);
+  getikt=false;wegZeker=false;$("gedeeld").textContent="Gedeeld.";
+  schrijf(()=>fb.setDoc(ref("thoughts",id),d))};
+$("weghalen").onclick=()=>{if(!ik()||!gekozen)return;
+  if(!wegZeker){wegZeker=true;tekenGedachten();return}
+  wegZeker=false;getikt=false;$("gedachte").value="";$("gedeeld").textContent="Verwijderd.";
+  schrijf(()=>fb.deleteDoc(ref("thoughts",denkId(gekozen))))};
+$("meer").onclick=()=>{aantal+=30;volgGedachten()};
+// Jezelf verwijderen: eerst de eigen gedachten, dan de deelnemer.
+async function verwijderMij(id,key){
+  let eigenDocs=[];
+  try{eigenDocs=(await fb.getDocs(fb.query(fb.collection(fb.db,"groups",groep,"thoughts"),fb.where("reader","==",id)))).docs}
+  catch(e){console.error(e)}
+  for(let i=0;i<eigenDocs.length;i+=400){const b=fb.writeBatch(fb.db);eigenDocs.slice(i,i+400).forEach(q=>b.delete(q.ref));b.commit().catch(e=>console.error(e))}
+  const w=fb.writeBatch(fb.db);w.delete(ref("readers",id));w.delete(ref("secrets",key));w.delete(ref("devices",uid));
+  schrijf(()=>w.commit());
+}
 // Nieuwe dag of nieuw jaar terwijl de pagina openstaat
 const ververs=()=>{const n=new Date;if(n.toDateString()!==nu.toDateString()){if(jaar===nu.getFullYear())jaar=n.getFullYear();if(maand===nu.getMonth())maand=n.getMonth();nu=n;teken()}};
 document.addEventListener("visibilitychange",ververs);setInterval(ververs,60000);
@@ -305,6 +397,7 @@ async function start(){
       if(!s.metadata.fromCache){try{localStorage.setItem("groep",groep)}catch{}}
       teken();
     },weg);
+    volgGedachten();
   });
 }
 teken();start();

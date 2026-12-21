@@ -1,7 +1,7 @@
 import { test, before, after, beforeEach } from 'node:test';
 import { readFileSync } from 'node:fs';
 import { initializeTestEnvironment, assertSucceeds as ok, assertFails as nee } from '@firebase/rules-unit-testing';
-import { doc, collection, getDoc, getDocs, setDoc, updateDoc, deleteDoc, writeBatch, FieldPath } from 'firebase/firestore';
+import { doc, collection, getDoc, getDocs, setDoc, updateDoc, deleteDoc, writeBatch, FieldPath, serverTimestamp } from 'firebase/firestore';
 
 const CODE = 'testgroepscode-0123456789abcdef';
 const KEY_A = 'AAAAABBBBBCCCCCDDDDD', KEY_B = 'EEEEEFFFFFGGGGGHHHHH', KEY_C = 'JJJJJKKKKKMMMMMNNNNN';
@@ -131,4 +131,26 @@ test('een vol jaar (alles afgevinkt, meerdere jaren) blijft binnen de grenzen va
   for (const jaar of ['y2026', 'y2027', 'y2040'])
     await ok(setDoc(d(a, 'readers', 'r1'), { years: { [jaar]: Object.fromEntries(dagen.map(k => [k, 1])) } }, { merge: true }));
   await nee(vink(a, 'r1', 'y2026', '0106', 1)); // bezinningsdag
+});
+
+const gedachte = (db, reader, extra = {}, id) => {
+  const t = { reader, year: 'y2026', day: '1221', text: 'Mooi vers.\nTweede regel.', at: serverTimestamp(), ...extra };
+  return setDoc(d(db, 'thoughts', id || `${t.reader}_${t.year}_${t.day}`), t);
+};
+
+test('gedachten: iedereen in de groep leest, ieder schrijft alleen onder eigen naam', async () => {
+  const a = als('u1'), b = als('u2');
+  await ok(meedoen(a, 'u1', 'r1', KEY_A));
+  await ok(meedoen(b, 'u2', 'r2', KEY_B, 'Bram'));
+  await ok(gedachte(a, 'r1'));
+  await ok(gedachte(a, 'r1', { text: 'Aangepast' }));
+  await ok(getDocs(collection(b, 'groups', CODE, 'thoughts')));
+  await nee(getDocs(collection(env.unauthenticatedContext().firestore(), 'groups', CODE, 'thoughts')));
+  await nee(gedachte(b, 'r1'));
+  await nee(deleteDoc(d(b, 'thoughts', 'r1_y2026_1221')));
+  await nee(gedachte(b, 'r2', {}, 'r1_y2026_1221'));
+  for (const fout of [{ text: '' }, { text: ' \n ' }, { text: 'x'.repeat(501) }, { text: 5 }, { day: '0106' }, { day: '12211221' }, { year: 'y1999' }, { at: new Date(0) }, { extra: 1 }])
+    await nee(gedachte(a, 'r1', fout));
+  await ok(gedachte(a, 'r1', { text: 'x'.repeat(500), day: '1219' }));
+  await ok(deleteDoc(d(a, 'thoughts', 'r1_y2026_1221')));
 });

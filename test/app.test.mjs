@@ -5,7 +5,7 @@ import { createRequire } from 'node:module';
 import { execSync } from 'node:child_process';
 import assert from 'node:assert/strict';
 import { initializeTestEnvironment } from '@firebase/rules-unit-testing';
-import { doc, setDoc } from 'firebase/firestore';
+import { doc, setDoc, collection, getDocs } from 'firebase/firestore';
 
 const require = createRequire(import.meta.url);
 let playwright;
@@ -63,6 +63,17 @@ try {
   await a.context().setOffline(false);
   await wacht(stand(b, 'Anna'), '1');
 
+  // Gedachte delen: live bij de ander, als tekst, aan te passen.
+  await a.fill('#gedachte', 'Mooi vers\n<img src=x>');
+  await a.click('#deelknop');
+  await b.waitForSelector('#gedachten li:has-text("Mooi vers")');
+  assert.equal(await b.locator('#gedachten img').count(), 0);
+  await a.waitForSelector('#deelknop:has-text("Bijwerken")');
+  await a.fill('#gedachte', 'Aangepast');
+  await a.click('#deelknop');
+  await b.waitForSelector('#gedachten li:has-text("Aangepast")');
+  assert.equal(await b.locator('#gedachten li').count(), 1);
+
   const code = await a.locator('#code').textContent();
 
   // Offline openen: server weg en telefoon offline, dan herladen.
@@ -92,6 +103,7 @@ try {
   await a.click('[data-doe="wis"]'); await a.click('[data-doe="wis"]');
   await b.waitForFunction(() => !document.querySelector('#groep').textContent.includes('Anna'));
   await a.waitForSelector('#mee:not([hidden])');
+  await env.withSecurityRulesDisabled(async c => assert.equal((await getDocs(collection(c.firestore(), 'groups', CODE, 'thoughts'))).size, 0, 'gedachten weg'));
 
   const fout = await telefoon();
   await fout.goto('http://127.0.0.1:5055/#verkeerde-code-0123456789');

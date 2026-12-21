@@ -89,6 +89,26 @@ service cloud.firestore {
         allow delete: if lid() && request.auth.uid == uid;
       }
 
+      // Gedachten bij een hoofdstuk: per persoon een per hoofdstuk per jaar.
+      match /thoughts/{tid} {
+        allow read: if lid();
+        allow create, update: if lid()
+          && velden(request.resource.data, ['reader', 'year', 'day', 'text', 'at'])
+          && request.resource.data.reader is string
+          && ikBen(request.resource.data.reader)
+          && request.resource.data.year is string
+          && request.resource.data.year.matches('y20(2[5-9]|3[0-9]|40)')
+          && request.resource.data.day is string
+          && request.resource.data.day.size() == 4
+          && alleenLeesdagen([request.resource.data.day])
+          && tid == request.resource.data.reader + '_' + request.resource.data.year + '_' + request.resource.data.day
+          && request.resource.data.text is string
+          && request.resource.data.text.size() <= 500
+          && request.resource.data.text.matches('(?s).*[^ \n\t].*')
+          && request.resource.data.at == request.time;
+        allow delete: if lid() && ikBen(resource.data.reader);
+      }
+
       // Herstelcodes: wie de code kent mag hem opzoeken; opsommen kan niet.
       match /secrets/{key} {
         allow get: if lid();
