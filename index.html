@@ -59,7 +59,13 @@ summary{cursor:pointer;list-style:none}summary::-webkit-details-marker{display:n
 #gedachten{list-style:none;margin:0;padding:0}
 #gedachten li{background:var(--card);border-radius:18px;padding:14px 16px;margin-bottom:10px}
 #gedachten b{overflow-wrap:anywhere}#gedachten .bij{font-size:13px;color:var(--soft)}
-#gedachten .tekst{white-space:pre-wrap;overflow-wrap:anywhere;margin-top:6px}
+#gedachten .tekst,#gedachten .rtekst{white-space:pre-wrap;overflow-wrap:anywhere;margin-top:6px}
+.reacties{list-style:none;margin:10px 0 0;padding:0}
+#gedachten .reacties li{background:var(--bg);border-radius:14px;padding:10px 12px;margin:0 0 6px;font-size:15px}
+#gedachten .rtekst{margin-top:2px}
+.reacties button{border:0;background:none;min-height:32px;padding:4px 0;font-size:13px;text-decoration:underline;color:var(--link)}
+.reageer{margin-top:4px}
+.reactievorm{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}.reactievorm input{flex:1 1 180px;font-size:16px}
 
 /* leesplan */
 #pkop{display:flex;flex-wrap:wrap;justify-content:space-between;gap:10px}
@@ -192,12 +198,65 @@ function kiesGedachte(k){ // volg mijn eigen gedachte bij dit hoofdstuk
     tekenGedachten();
   },e=>console.error(e));
 }
+// Reacties bij de getoonde gedachten. Een zoekopdracht kan er 30 tegelijk aan.
+let reacties=new Map(),reactieStops=[],reactieIds="",reactieFout=false;
+const kaarten=new Map();
+function volgReacties(){
+  const ids=gedachten.map(g=>g.id),nieuw=[...ids].sort().join();
+  if(nieuw===reactieIds)return;reactieIds=nieuw;
+  reactieStops.forEach(stop=>stop());reactieStops=[];
+  for(let i=0;i<ids.length;i+=30){
+    const deel=ids.slice(i,i+30);
+    reactieStops.push(fb.onSnapshot(fb.query(fb.collection(fb.db,"groups",groep,"replies"),fb.where("thought","in",deel)),s=>{
+      const per=new Map(deel.map(id=>[id,[]]));
+      s.docs.forEach(q=>{const r={...q.data({serverTimestamps:"estimate"}),id:q.id};per.get(r.thought)?.push(r)});
+      per.forEach((l,id)=>reacties.set(id,l.sort((a,b)=>(a.at?.toMillis()||0)-(b.at?.toMillis()||0))));
+      reactieFout=false;tekenGedachten();
+    },e=>{console.error(e);reactieFout=true;reactieIds="";tekenGedachten()}));
+  }
+}
+// Een kaart wordt een keer gemaakt en daarna bijgewerkt, zodat half getypte tekst blijft staan.
+function maakKaart(id){
+  const li=document.createElement("li");li.dataset.id=id;
+  li.innerHTML=`<b></b><div class="bij"></div><p class="tekst"></p><ul class="reacties"></ul>
+  <button type="button" class="tekstknop reageer">Reageren</button>
+  <form class="reactievorm" hidden><input maxlength="300" required placeholder="Je reactie" aria-label="Je reactie" autocomplete="off"><button class="vol">Plaats</button></form>`;
+  li.querySelector(".reageer").onclick=()=>{const f=li.querySelector("form");f.hidden=!f.hidden;if(!f.hidden)f.querySelector("input").focus()};
+  li.querySelector("form").onsubmit=e=>{e.preventDefault();
+    const veld=li.querySelector("input"),t=veld.value.trim(),me=ik();if(!t||!me)return;
+    const d={reader:me.id,thought:id,text:t,at:fb.serverTimestamp()},doel=fb.doc(fb.collection(fb.db,"groups",groep,"replies"));
+    veld.value="";e.target.hidden=true;
+    schrijf(()=>fb.setDoc(doel,d))};
+  return li;
+}
+function vulKaart(li,g,namen,me){
+  const naam=r=>namen.get(r)+(me&&r===me.id?" (jij)":"");
+  zetTekst(li.querySelector("b"),naam(g.reader));
+  const wanneer=g.at?g.at.toDate().toLocaleDateString("nl-NL",{day:"numeric",month:"long"}):"";
+  zetTekst(li.querySelector(".bij"),hoofdstuk(g.day)+(g.year!=="y"+nu.getFullYear()?" ("+String(g.year).slice(1)+")":"")+(wanneer?", gedeeld op "+wanneer:""));
+  zetTekst(li.querySelector(".tekst"),g.text);
+  li.querySelector(".reacties").replaceChildren(...(reacties.get(g.id)||[]).filter(r=>namen.has(r.reader)).map(r=>{
+    const el=document.createElement("li");el.innerHTML=`<b></b><p class="rtekst"></p>`;
+    zetTekst(el.querySelector("b"),naam(r.reader));zetTekst(el.querySelector("p"),r.text);
+    if(me&&r.reader===me.id){const k=document.createElement("button");k.type="button";k.textContent="Verwijderen";
+      k.onclick=()=>schrijf(()=>fb.deleteDoc(ref("replies",r.id)));el.append(k)}
+    return el}));
+  const mag=!!me&&!reactieFout;
+  li.querySelector(".reageer").hidden=!mag;if(!mag)li.querySelector("form").hidden=true;
+}
+// Gedachte weg: eerst de reacties erop (ook die van anderen), dan de gedachte.
+async function wisReacties(veld,waarde){
+  try{
+    const docs=(await fb.getDocs(fb.query(fb.collection(fb.db,"groups",groep,"replies"),fb.where(veld,"==",waarde)))).docs;
+    for(let i=0;i<docs.length;i+=400){const b=fb.writeBatch(fb.db);docs.slice(i,i+400).forEach(q=>b.delete(q.ref));b.commit().catch(e=>console.error(e))}
+  }catch(e){console.error(e)}
+}
 function volgGedachten(){
   if(stopLijst)stopLijst();
   stopLijst=fb.onSnapshot(fb.query(fb.collection(fb.db,"groups",groep,"thoughts"),fb.orderBy("at","desc"),fb.limit(aantal)),{includeMetadataChanges:true},s=>{
     gedachten=s.docs.map(q=>({...q.data({serverTimestamps:"estimate"}),id:q.id}));denkFout=false;
     if(!s.metadata.fromCache||s.size)denkKlaar=true;
-    tekenGedachten();
+    volgReacties();tekenGedachten();
   },e=>{console.error(e);denkFout=true;tekenGedachten()});
 }
 function tekenGedachten(){
@@ -218,13 +277,11 @@ function tekenGedachten(){
   const namen=new Map(mensen.map(p=>[p.id,p.name]));
   const zichtbaar=gedachten.filter(g=>namen.has(g.reader)&&hoofdstuk(g.day));
   $("denkstatus").textContent=denkFout?"Gedachten zijn nu niet beschikbaar.":!denkKlaar?"Gedachten laden…":zichtbaar.length?"":"Nog niemand heeft iets gedeeld.";
-  $("gedachten").replaceChildren(...zichtbaar.map(g=>{const li=document.createElement("li");
-    li.innerHTML=`<b></b><div class="bij"></div><p class="tekst"></p>`;
-    zetTekst(li.querySelector("b"),namen.get(g.reader)+(me&&g.reader===me.id?" (jij)":""));
-    const wanneer=g.at?g.at.toDate().toLocaleDateString("nl-NL",{day:"numeric",month:"long"}):"";
-    zetTekst(li.querySelector(".bij"),hoofdstuk(g.day)+(g.year!=="y"+nu.getFullYear()?" ("+String(g.year).slice(1)+")":"")+(wanneer?", gedeeld op "+wanneer:""));
-    zetTekst(li.querySelector(".tekst"),g.text);
-    return li}));
+  const lijst=$("gedachten");
+  zichtbaar.forEach((g,i)=>{let li=kaarten.get(g.id);if(!li){li=maakKaart(g.id);kaarten.set(g.id,li)}
+    vulKaart(li,g,namen,me);
+    if(lijst.children[i]!==li)lijst.insertBefore(li,lijst.children[i]||null)});
+  while(lijst.children.length>zichtbaar.length){kaarten.delete(lijst.lastElementChild.dataset.id);lijst.lastElementChild.remove()}
   $("meer").hidden=gedachten.length<aantal;
 }
 
@@ -346,13 +403,16 @@ $("deelvorm").onsubmit=e=>{e.preventDefault();const t=$("gedachte").value.trim()
 $("weghalen").onclick=()=>{if(!ik()||!gekozen)return;
   if(!wegZeker){wegZeker=true;tekenGedachten();return}
   wegZeker=false;getikt=false;$("gedachte").value="";$("gedeeld").textContent="Verwijderd.";
-  schrijf(()=>fb.deleteDoc(ref("thoughts",denkId(gekozen))))};
+  const id=denkId(gekozen);
+  wisReacties("thought",id).then(()=>schrijf(()=>fb.deleteDoc(ref("thoughts",id))))};
 $("meer").onclick=()=>{aantal+=30;volgGedachten()};
 // Jezelf verwijderen: eerst de eigen gedachten, dan de deelnemer.
 async function verwijderMij(id,key){
   let eigenDocs=[];
   try{eigenDocs=(await fb.getDocs(fb.query(fb.collection(fb.db,"groups",groep,"thoughts"),fb.where("reader","==",id)))).docs}
   catch(e){console.error(e)}
+  await wisReacties("reader",id);
+  for(const q of eigenDocs)await wisReacties("thought",q.id); // per gedachte, vanwege de grenzen van de regels
   for(let i=0;i<eigenDocs.length;i+=400){const b=fb.writeBatch(fb.db);eigenDocs.slice(i,i+400).forEach(q=>b.delete(q.ref));b.commit().catch(e=>console.error(e))}
   const w=fb.writeBatch(fb.db);w.delete(ref("readers",id));w.delete(ref("secrets",key));w.delete(ref("devices",uid));
   schrijf(()=>w.commit());

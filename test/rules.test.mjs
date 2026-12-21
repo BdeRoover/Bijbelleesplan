@@ -154,3 +154,28 @@ test('gedachten: iedereen in de groep leest, ieder schrijft alleen onder eigen n
   await ok(gedachte(a, 'r1', { text: 'x'.repeat(500), day: '1219' }));
   await ok(deleteDoc(d(a, 'thoughts', 'r1_y2026_1221')));
 });
+
+test('reacties: onder eigen naam bij een bestaande gedachte; eigenaar van de gedachte mag opruimen', async () => {
+  const a = als('u1'), b = als('u2'), c = als('u3');
+  await ok(meedoen(a, 'u1', 'r1', KEY_A));
+  await ok(meedoen(b, 'u2', 'r2', KEY_B, 'Bram'));
+  await ok(meedoen(c, 'u3', 'r3', KEY_C, 'Cas'));
+  await ok(gedachte(a, 'r1'));
+  const T = 'r1_y2026_1221';
+  const reactie = (db, id, reader, extra = {}) => setDoc(d(db, 'replies', id), { reader, thought: T, text: 'Amen', at: serverTimestamp(), ...extra });
+  await ok(reactie(b, 'x1', 'r2'));
+  await ok(reactie(a, 'x2', 'r1', { text: 'x'.repeat(300) }));
+  await ok(getDocs(collection(c, 'groups', CODE, 'replies')));
+  await nee(getDocs(collection(env.unauthenticatedContext().firestore(), 'groups', CODE, 'replies')));
+  await nee(reactie(c, 'x3', 'r2'));
+  for (const fout of [{ text: '' }, { text: ' ' }, { text: 'x'.repeat(301) }, { thought: 'bestaat_niet' }, { thought: 5 }, { at: new Date(0) }, { extra: 1 }])
+    await nee(reactie(c, 'x3', 'r3', fout));
+  await nee(reactie(b, 'x1', 'r2', { text: 'gewijzigd' }));
+  await nee(deleteDoc(d(c, 'replies', 'x1')));
+  await ok(deleteDoc(d(a, 'replies', 'x2')));
+  // de schrijver van de gedachte ruimt alles in een keer op
+  const w = writeBatch(a);
+  w.delete(d(a, 'replies', 'x1'));
+  w.delete(d(a, 'thoughts', T));
+  await ok(w.commit());
+});

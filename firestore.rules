@@ -109,6 +109,25 @@ service cloud.firestore {
         allow delete: if lid() && ikBen(resource.data.reader);
       }
 
+      // Reacties op een gedachte: plaatsen en verwijderen, niet wijzigen.
+      match /replies/{rid} {
+        allow read: if lid();
+        allow create: if lid()
+          && velden(request.resource.data, ['reader', 'thought', 'text', 'at'])
+          && request.resource.data.reader is string
+          && ikBen(request.resource.data.reader)
+          && request.resource.data.thought is string
+          && exists(pad('thoughts', request.resource.data.thought))
+          && request.resource.data.text is string
+          && request.resource.data.text.size() <= 300
+          && request.resource.data.text.matches('(?s).*[^ \n\t].*')
+          && request.resource.data.at == request.time;
+        // Zelf, of de schrijver van de gedachte (anders blijven er reacties achter).
+        allow delete: if lid()
+          && (ikBen(resource.data.reader)
+              || ikBen(get(pad('thoughts', resource.data.thought)).data.reader));
+      }
+
       // Herstelcodes: wie de code kent mag hem opzoeken; opsommen kan niet.
       match /secrets/{key} {
         allow get: if lid();

@@ -74,6 +74,20 @@ try {
   await b.waitForSelector('#gedachten li:has-text("Aangepast")');
   assert.equal(await b.locator('#gedachten li').count(), 1);
 
+  // Reageren: half getypte tekst blijft staan als er iets binnenkomt.
+  await b.click('.reageer');
+  await b.fill('.reactievorm input', 'Half getypt');
+  await a.click('.reageer');
+  await a.fill('.reactievorm input', 'Van Anna <img src=x>');
+  await a.click('.reactievorm button');
+  await b.waitForSelector('.reacties li:has-text("Van Anna")');
+  assert.equal(await b.inputValue('.reactievorm input'), 'Half getypt');
+  await b.click('.reactievorm button');
+  await a.waitForSelector('.reacties li:has-text("Half getypt")');
+  assert.equal(await a.locator('#gedachten img').count(), 0);
+  await a.locator('.reacties li', { hasText: 'Van Anna' }).locator('button').click();
+  await b.waitForFunction(() => !document.querySelector('#gedachten').textContent.includes('Van Anna'));
+
   const code = await a.locator('#code').textContent();
 
   // Offline openen: server weg en telefoon offline, dan herladen.
@@ -104,6 +118,7 @@ try {
   await b.waitForFunction(() => !document.querySelector('#groep').textContent.includes('Anna'));
   await a.waitForSelector('#mee:not([hidden])');
   await env.withSecurityRulesDisabled(async c => assert.equal((await getDocs(collection(c.firestore(), 'groups', CODE, 'thoughts'))).size, 0, 'gedachten weg'));
+  await env.withSecurityRulesDisabled(async c => assert.equal((await getDocs(collection(c.firestore(), 'groups', CODE, 'replies'))).size, 0, 'reacties weg'));
 
   const fout = await telefoon();
   await fout.goto('http://127.0.0.1:5055/#verkeerde-code-0123456789');
