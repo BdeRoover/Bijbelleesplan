@@ -15,6 +15,7 @@ const CODE = 'testgroepscode-0123456789abcdef';
 const root = new URL('../', import.meta.url), sdk = new URL('node_modules/firebase/', import.meta.url);
 const server = createServer((q, r) => {
   const pad = q.url.split('?')[0];
+  if (pad === '/sw.js') { r.setHeader('content-type', 'text/javascript'); try { return r.end(readFileSync(new URL('sw.js', root))); } catch { r.statusCode = 404; return r.end(); } }
   if (pad === '/config.js') { r.setHeader('content-type', 'text/javascript');
     return r.end('window.FIREBASE_CONFIG={apiKey:"test",authDomain:"demo-bijbel.firebaseapp.com",projectId:"demo-bijbel",appId:"1:1:web:1"};window.FIREBASE_EMULATOR={host:"127.0.0.1",auth:9099,firestore:8080};'); }
   r.setHeader('content-type', 'text/html; charset=utf-8'); r.end(readFileSync(new URL('index.html', root)));
@@ -63,6 +64,21 @@ try {
   await wacht(stand(b, 'Anna'), '1');
 
   const code = await a.locator('#code').textContent();
+
+  // Offline openen: server weg en telefoon offline, dan herladen.
+  await a.waitForFunction(() => navigator.serviceWorker.controller, null, { timeout: 15000 });
+  await a.context().setOffline(true);
+  server.closeAllConnections(); await new Promise(r => server.close(r));
+  await a.reload();
+  await a.waitForSelector('#groep details:has-text("Anna (jij)")');
+  await a.click('#maanden [data-m="0"]');
+  await a.click('.dag[data-k="0102"]');
+  await wacht(stand(a, 'Anna'), '2');
+  await a.reload();                                  // ook het offline vinkje blijft
+  await wacht(stand(a, 'Anna'), '2');
+  server.listen(5055);
+  await a.context().setOffline(false);
+  await wacht(stand(b, 'Anna'), '2');
   const nieuw = await telefoon();                    // verder op een andere telefoon
   await nieuw.click('#heb');
   await nieuw.fill('#herstel', code.toLowerCase());

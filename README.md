@@ -39,7 +39,9 @@ De regels kennen de 260 leesdagen en de jaren 2025 t/m 2040. Verander je het lee
 
 ## Offline
 
-Afvinken werkt zonder verbinding zolang de pagina open is; de wijzigingen worden later verstuurd. De pagina zelf opnieuw openen zonder internet lukt niet gegarandeerd (er is geen service worker). Meedoen met een herstelcode vraagt internet.
+Na één bezoek met internet opent de pagina ook zonder verbinding (`sw.js`), en afvinken werkt dan ook; de wijzigingen worden verstuurd zodra je weer verbinding hebt. De allereerste keer en het koppelen met een herstelcode vragen internet.
+
+Wijzigingen aan `index.html` en `config.js` komen vanzelf aan. Verander je de SDK-versie, pas die dan aan in `index.html` en `sw.js` en verhoog `CACHE` in `sw.js`.
 
 ## Testen (alleen voor ontwikkeling)
 
