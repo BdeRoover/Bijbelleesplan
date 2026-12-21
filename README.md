@@ -1,1 +1,57 @@
 # Bijbelleesplan
+
+Gedeeld bijbelleesplan (Nieuwe Testament in een jaar) voor een groep. Statische site op GitHub Pages met Firebase (Cloud Firestore en anonieme aanmelding, gratis Spark-plan). Niemand heeft een account nodig.
+
+## Eenmalig instellen
+
+1. **Project.** Maak op <https://console.firebase.google.com> een project (Spark, Google Analytics niet nodig).
+2. **Aanmelding.** Authentication → Sign-in method → zet **Anonymous** aan.
+3. **Database.** Firestore Database → Create database, productiemodus, locatie in Europa.
+4. **Regels.** Firestore → Rules: plak de inhoud van `firestore.rules` en klik **Publish**.
+5. **Config.** Projectinstellingen → Jouw apps → Web-app toevoegen. Zet de waarden in `config.js` en commit dat. Ze zijn niet geheim.
+6. **Groepscode.** Maak er een op je eigen computer, bijvoorbeeld met `openssl rand -hex 16`, of in de console van je browser:
+   `Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('')`
+7. **Groep aanmaken.** Firestore → Data → Start collection `groups`, met als **Document ID** de groepscode en één veld, bijvoorbeeld `actief` = `true`.
+8. **Pages.** GitHub → Settings → Pages → *Deploy from a branch*, `main`, map `/ (root)`. Voor een privérepository is een betaald GitHub-plan nodig; anders moet de repository openbaar zijn.
+
+De uitnodigingslink is `https://<gebruiker>.github.io/<repository>/#<groepscode>`.
+
+**Zet de groepscode nooit in de repository** (ook niet in een issue of commitbericht).
+
+## Toegang
+
+- De groepscode moet minstens 20 tekens zijn en als document onder `groups` bestaan. Wie de code heeft, ziet alle deelnemers.
+- Ieder wijzigt of verwijdert alleen zichzelf.
+- Elke deelnemer krijgt een herstelcode (100 bits) om op een andere telefoon verder te gaan. Die is niet op te vragen of op te sommen.
+- Een code intrekken: verwijder het document `groups/<code>`. De gegevens eronder blijven bewaard maar zijn niet meer bereikbaar.
+- Als beheerder kun je in de Firebase-console alles zien en verwijderen.
+
+## Gegevens
+
+```
+groups/{code}
+  readers/{id}    name, years.y2026["1221"] = 1 of 0
+  devices/{uid}   reader, key        (alleen zelf leesbaar)
+  secrets/{key}   reader             (wel opzoeken, niet opsommen)
+```
+
+De regels kennen de 260 leesdagen en de jaren 2025 t/m 2040. Verander je het leesplan in `index.html`, pas dan `firestore.rules` mee aan.
+
+## Offline
+
+Afvinken werkt zonder verbinding zolang de pagina open is; de wijzigingen worden later verstuurd. De pagina zelf opnieuw openen zonder internet lukt niet gegarandeerd (er is geen service worker). Meedoen met een herstelcode vraagt internet.
+
+## Testen (alleen voor ontwikkeling)
+
+Vereist Node en Java 21. De site zelf heeft geen buildstap.
+
+```
+cd test
+npm install
+npm test           # de Firestore-regels
+npm run test:app   # de pagina in Chromium (vereist Playwright)
+```
+
+## Bron
+
+© 2005 by Discipleship Journal. All Rights Reserved. The 5x5x5 Bible Reading Plan materials crafted by Bill Mowry. The New Testament Bible Reading Plan developed by Mark Bogart and Peter Mayberry. Nederlandse vertaling en bewerking, alleen voor niet-commercieel gebruik.

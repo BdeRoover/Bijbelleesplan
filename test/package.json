@@ -1,0 +1,14 @@
+{
+  "name": "bijbelleesplan-test",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "cd .. && test/node_modules/.bin/firebase emulators:exec --project demo-bijbel \"node --test test/rules.test.mjs\"",
+    "test:app": "cd .. && test/node_modules/.bin/firebase emulators:exec --project demo-bijbel \"node test/app.test.mjs\""
+  },
+  "devDependencies": {
+    "@firebase/rules-unit-testing": "^6.0.0",
+    "firebase": "^13.5.1",
+    "firebase-tools": "^14.27.0"
+  }
+}
