@@ -67,6 +67,9 @@ summary{cursor:pointer;list-style:none}summary::-webkit-details-marker{display:n
 .reageer{margin-top:4px}
 .reactievorm{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}.reactievorm input{flex:1 1 180px;font-size:16px}
 
+#nieuw{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom,0px) + 16px);z-index:2;background:var(--accent);color:#fff;border:0;width:max-content;max-width:calc(100% - 32px);box-shadow:0 6px 20px #0004}
+.label{display:inline-block;margin-left:8px;padding:0 8px;border-radius:999px;background:var(--accent);color:#fff;font-size:12px;font-weight:700;vertical-align:middle}
+
 /* leesplan */
 #pkop{display:flex;flex-wrap:wrap;justify-content:space-between;gap:10px}
 #maanden{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px;margin-bottom:16px}
@@ -127,6 +130,8 @@ footer{border-top:1px solid var(--line);color:var(--soft);font-size:14px}
 <ol id="gedachten"></ol>
 <button id="meer" hidden>Meer tonen</button>
 </div></section>
+
+<button type="button" id="nieuw" aria-live="polite" hidden></button>
 
 <section id="plan" class="band"><div class="in">
 <div id="pkop"><h2>Leesplan</h2><select id="jaar" aria-label="Jaar" hidden></select></div>
@@ -198,6 +203,35 @@ function kiesGedachte(k){ // volg mijn eigen gedachte bij dit hoofdstuk
     tekenGedachten();
   },e=>console.error(e));
 }
+// Melding van wat anderen deelden sinds je laatst keek (onthouden per toestel).
+let gezien=0,nieuwste=0,inBeeld=false,kijktimer=null;
+const nieuweIds=new Set();
+const tijd=x=>x.at?x.at.toMillis():0;
+function leesGezien(){
+  try{gezien=+localStorage.getItem("gezien:"+groep)||0}catch{}
+  if(!gezien)markeerGezien(Date.now()); // eerste keer: niet alles als nieuw melden
+}
+function markeerGezien(t){gezien=Math.max(gezien,t);try{localStorage.setItem("gezien:"+groep,gezien)}catch{}}
+function zoekNieuw(namen,me){
+  const van=x=>me&&x.reader!==me.id&&namen.has(x.reader);
+  const g=gedachten.filter(x=>van(x)&&hoofdstuk(x.day)),r=gedachten.flatMap(x=>reacties.get(x.id)||[]).filter(van);
+  const ng=g.filter(x=>tijd(x)>gezien),nr=r.filter(x=>tijd(x)>gezien);
+  [...ng,...nr].forEach(x=>nieuweIds.add(x.id));
+  nieuwste=Math.max(0,...ng.map(tijd),...nr.map(tijd));
+  const delen=[];
+  if(ng.length)delen.push(ng.length===1?"1 nieuwe gedachte":ng.length+" nieuwe gedachten");
+  if(nr.length)delen.push(nr.length===1?"1 nieuwe reactie":nr.length+" nieuwe reacties");
+  $("nieuw").hidden=!delen.length;$("nieuw").textContent=delen.length?delen.join(" en ")+", bekijk":"";
+  letOpKijken();
+}
+// Staan de gedachten een paar tellen in beeld, dan geldt alles als gezien.
+function letOpKijken(){
+  const kijkt=()=>inBeeld&&nieuwste>gezien&&document.visibilityState==="visible";
+  if(!kijkt()){clearTimeout(kijktimer);kijktimer=null;return}
+  kijktimer??=setTimeout(()=>{kijktimer=null;if(kijkt()){markeerGezien(nieuwste);tekenGedachten()}},3000);
+}
+const label=(el,id)=>{if(!nieuweIds.has(id))return;const l=document.createElement("span");l.className="label";l.textContent="Nieuw";el.append(l)};
+
 // Reacties bij de getoonde gedachten. Een zoekopdracht kan er 30 tegelijk aan.
 let reacties=new Map(),reactieStops=[],reactieIds="",reactieFout=false;
 const kaarten=new Map();
@@ -231,13 +265,13 @@ function maakKaart(id){
 }
 function vulKaart(li,g,namen,me){
   const naam=r=>namen.get(r)+(me&&r===me.id?" (jij)":"");
-  zetTekst(li.querySelector("b"),naam(g.reader));
+  zetTekst(li.querySelector("b"),naam(g.reader));label(li.querySelector("b"),g.id);
   const wanneer=g.at?g.at.toDate().toLocaleDateString("nl-NL",{day:"numeric",month:"long"}):"";
   zetTekst(li.querySelector(".bij"),hoofdstuk(g.day)+(g.year!=="y"+nu.getFullYear()?" ("+String(g.year).slice(1)+")":"")+(wanneer?", gedeeld op "+wanneer:""));
   zetTekst(li.querySelector(".tekst"),g.text);
   li.querySelector(".reacties").replaceChildren(...(reacties.get(g.id)||[]).filter(r=>namen.has(r.reader)).map(r=>{
     const el=document.createElement("li");el.innerHTML=`<b></b><p class="rtekst"></p>`;
-    zetTekst(el.querySelector("b"),naam(r.reader));zetTekst(el.querySelector("p"),r.text);
+    zetTekst(el.querySelector("b"),naam(r.reader));label(el.querySelector("b"),r.id);zetTekst(el.querySelector("p"),r.text);
     if(me&&r.reader===me.id){const k=document.createElement("button");k.type="button";k.textContent="Verwijderen";
       k.onclick=()=>schrijf(()=>fb.deleteDoc(ref("replies",r.id)));el.append(k)}
     return el}));
@@ -262,7 +296,7 @@ function volgGedachten(){
 function tekenGedachten(){
   const me=ik();
   $("denken").hidden=!klaar;
-  if(!klaar)return;
+  if(!klaar){$("nieuw").hidden=true;return}
   // keuzelijst: de hoofdstukken van dit jaar tot en met vandaag, nieuwste eerst
   const keuze=LEES.filter(x=>x.k<=sleutel(nu)).reverse();
   $("deelvorm").hidden=!me||!keuze.length||denkFout;
@@ -277,6 +311,7 @@ function tekenGedachten(){
   const namen=new Map(mensen.map(p=>[p.id,p.name]));
   const zichtbaar=gedachten.filter(g=>namen.has(g.reader)&&hoofdstuk(g.day));
   $("denkstatus").textContent=denkFout?"Gedachten zijn nu niet beschikbaar.":!denkKlaar?"Gedachten laden…":zichtbaar.length?"":"Nog niemand heeft iets gedeeld.";
+  zoekNieuw(namen,me);
   const lijst=$("gedachten");
   zichtbaar.forEach((g,i)=>{let li=kaarten.get(g.id);if(!li){li=maakKaart(g.id);kaarten.set(g.id,li)}
     vulKaart(li,g,namen,me);
@@ -405,6 +440,13 @@ $("weghalen").onclick=()=>{if(!ik()||!gekozen)return;
   wegZeker=false;getikt=false;$("gedachte").value="";$("gedeeld").textContent="Verwijderd.";
   const id=denkId(gekozen);
   wisReacties("thought",id).then(()=>schrijf(()=>fb.deleteDoc(ref("thoughts",id))))};
+$("nieuw").onclick=()=>{
+  const eerste=$("gedachten").querySelector(".label")?.closest("li")||$("denken");
+  markeerGezien(nieuwste);tekenGedachten();
+  eerste.scrollIntoView({behavior:matchMedia("(prefers-reduced-motion:reduce)").matches?"auto":"smooth",block:"center"});
+};
+new IntersectionObserver(([x])=>{inBeeld=x.isIntersecting;letOpKijken()},{rootMargin:"0px 0px -30% 0px"}).observe($("gedachten"));
+document.addEventListener("visibilitychange",letOpKijken);
 $("meer").onclick=()=>{aantal+=30;volgGedachten()};
 // Jezelf verwijderen: eerst de eigen gedachten, dan de deelnemer.
 async function verwijderMij(id,key){
@@ -436,6 +478,7 @@ async function start(){
   const emu=window.FIREBASE_EMULATOR; // alleen voor lokaal testen
   if(emu){auth.connectAuthEmulator(au,"http://"+emu.host+":"+emu.auth,{disableWarnings:true});store.connectFirestoreEmulator(db,emu.host,emu.firestore)}
   fb={...store,db};
+  leesGezien();
   const weg=e=>{console.error(e);clearTimeout(t);klaar=false;
     stop(e.code==="permission-denied"?"Deze uitnodigingslink werkt niet. Vraag iemand uit je groep om de juiste link.":"De verbinding met de gedeelde voortgang is weg. Open de pagina opnieuw.")};
   const meld=()=>auth.signInAnonymously(au).catch(e=>{console.error(e);stop(traag)});

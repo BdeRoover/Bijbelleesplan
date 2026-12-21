@@ -68,6 +68,15 @@ try {
   await a.click('#deelknop');
   await b.waitForSelector('#gedachten li:has-text("Mooi vers")');
   assert.equal(await b.locator('#gedachten img').count(), 0);
+  await b.waitForSelector('#nieuw:has-text("1 nieuwe gedachte")');
+  assert.equal(await a.locator('#nieuw').isVisible(), false, 'eigen bericht is niet nieuw');
+  await b.click('#nieuw');
+  await b.waitForSelector('#nieuw', { state: 'hidden' });
+  await b.waitForSelector('#gedachten li:has-text("Nieuw")');
+  await b.reload();
+  await b.waitForSelector('#gedachten li:has-text("Mooi vers")');
+  assert.equal(await b.locator('#nieuw').isVisible(), false, 'gezien blijft gezien');
+  await b.evaluate(() => scrollTo(0, 0));
   await a.waitForSelector('#deelknop:has-text("Bijwerken")');
   await a.fill('#gedachte', 'Aangepast');
   await a.click('#deelknop');
@@ -85,6 +94,7 @@ try {
   await b.click('.reactievorm button');
   await a.waitForSelector('.reacties li:has-text("Half getypt")');
   assert.equal(await a.locator('#gedachten img').count(), 0);
+  await a.evaluate(() => scrollTo(0, 0));
   await a.locator('.reacties li', { hasText: 'Van Anna' }).locator('button').click();
   await b.waitForFunction(() => !document.querySelector('#gedachten').textContent.includes('Van Anna'));
 
