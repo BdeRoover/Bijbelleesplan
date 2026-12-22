@@ -5,7 +5,7 @@ import { createRequire } from 'node:module';
 import { execSync } from 'node:child_process';
 import assert from 'node:assert/strict';
 import { initializeTestEnvironment } from '@firebase/rules-unit-testing';
-import { doc, setDoc, collection, getDocs } from 'firebase/firestore';
+import { doc, setDoc, collection, getDocs, deleteDoc } from 'firebase/firestore';
 
 const require = createRequire(import.meta.url);
 let playwright;
@@ -98,6 +98,35 @@ try {
   await a.locator('.reacties li', { hasText: 'Van Anna' }).locator('button').click();
   await b.waitForFunction(() => !document.querySelector('#gedachten').textContent.includes('Van Anna'));
 
+  // Aparte pagina met alle berichten.
+  await env.withSecurityRulesDisabled(async c => {
+    const lezer = (await getDocs(collection(c.firestore(), 'groups', CODE, 'readers'))).docs[0].id;
+    for (const day of ['0101', '0102', '0103', '0104']) await setDoc(doc(c.firestore(), 'groups', CODE, 'thoughts', `${lezer}_y2026_${day}`), { reader: lezer, year: 'y2026', day, text: 'Ouder ' + day, at: new Date(2026, 0, +day.slice(2)) });
+  });
+  const aantal = () => a.locator('#gedachten > li').count();
+  await a.waitForSelector('#allesberichten:not([hidden])');
+  assert.equal(await aantal(), 3, 'startpagina toont de laatste drie');
+  await a.click('#allesberichten');
+  assert.match(a.url(), /\?berichten#/);
+  await a.waitForFunction(() => document.querySelectorAll('#gedachten > li').length === 5);
+  assert.equal(await a.locator('#plan').isVisible(), false);
+  await a.reload();
+  await a.waitForFunction(() => document.querySelectorAll('#gedachten > li').length === 5);
+  await a.click('#terugknop');
+  await a.waitForSelector('#plan');
+  await a.click('#allesberichten');
+  await a.goBack();
+  await a.waitForSelector('#plan');
+  assert.equal(await aantal(), 3);
+  await env.withSecurityRulesDisabled(async c => {
+    for (const d of (await getDocs(collection(c.firestore(), 'groups', CODE, 'thoughts'))).docs) if (d.data().text.startsWith('Ouder')) await deleteDoc(d.ref);
+  });
+
+  // Delen en herstelcode staan in het menu Instellingen.
+  await a.click('#instel');
+  if (await a.locator('#instellingen').isHidden()) await a.click('#instel');
+  assert.equal(await a.locator('#kopieer').isVisible(), true, 'knoppen staan in het menu');
+  if (await a.locator('#codevak').isHidden()) await a.click('#mijncode');
   const code = await a.locator('#code').textContent();
 
   // Offline openen: server weg en telefoon offline, dan herladen.

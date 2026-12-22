@@ -40,6 +40,14 @@ groups/{code}
 
 De regels kennen de 260 leesdagen en de jaren 2025 t/m 2040. Verander je het leesplan in `index.html`, pas dan `firestore.rules` mee aan.
 
+## Berichten
+
+De startpagina toont de laatste drie gedachten. `?berichten` (knop **Alle berichten**) toont ze allemaal, met de reacties. Wat nieuw is sinds je laatst keek, wordt per toestel onthouden; pushmeldingen zijn er niet.
+
+Delen en de herstelcode staan in het menu **Instellingen** rechtsboven.
+
+**Voor ontwikkelaars:** volg geen los document met `onSnapshot` als het ook geschreven wordt. Komt er dan een andere luisteraar bij, dan kan de SDK het als "bestaat niet" bewaren. Gebruik een zoekopdracht.
+
 ## Offline
 
 Na één bezoek met internet opent de pagina ook zonder verbinding (`sw.js`), en afvinken werkt dan ook; de wijzigingen worden verstuurd zodra je weer verbinding hebt. De allereerste keer en het koppelen met een herstelcode vragen internet.
