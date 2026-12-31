@@ -18,6 +18,13 @@ De uitnodigingslink is `https://<gebruiker>.github.io/<repository>/#<groepscode>
 
 **Zet de groepscode nooit in de repository** (ook niet in een issue of commitbericht).
 
+## Twee plannen
+
+- **NT-plan:** `.../#<groepscode>`
+- **Chronologisch** (hele Bijbel, 1 januari 2027 t/m 30 juni 2028): `.../?plan=chrono#<groepscode>`. De lezingen staan in `plan-chrono.js`, naar het rooster van www.kaleo.nl (versie 2.0).
+
+Maak voor elk plan een **eigen groepscode** (stap 6 en 7), anders lopen de vinkjes door elkaar.
+
 ## Toegang
 
 - De groepscode moet minstens 20 tekens zijn en als document onder `groups` bestaan. Wie de code heeft, ziet alle deelnemers.
@@ -38,7 +45,7 @@ groups/{code}
   replies/{id}    reader, thought, text (max. 300), at
 ```
 
-De regels kennen de 260 leesdagen en de jaren 2025 t/m 2040. Verander je het leesplan in `index.html`, pas dan `firestore.rules` mee aan.
+De regels staan elke datum toe in de jaren 2025 t/m 2040.
 
 ## Berichten
 

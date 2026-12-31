@@ -1,10 +1,10 @@
 // Zorgt dat de pagina ook zonder internet opent. De gegevens zelf bewaart Firestore.
 // Eigen bestanden: eerst het netwerk (zodat updates meteen aankomen), anders de bewaarde kopie.
 // Firebase SDK en lettertypen: eerst de bewaarde kopie.
-const CACHE = "bijbel-v1";
+const CACHE = "bijbel-v2";
 // Zelfde versie als SDK in index.html. Verander je die, verhoog dan ook CACHE.
 const SDK = "https://www.gstatic.com/firebasejs/13.5.1/";
-const EIGEN = ["./", "config.js"];
+const EIGEN = ["./", "config.js", "plan-chrono.js"];
 const BIBLIOTHEEK = ["app", "auth", "firestore"].map(n => SDK + "firebase-" + n + ".js");
 
 self.addEventListener("install", e => e.waitUntil((async () => {
@@ -47,7 +47,7 @@ self.addEventListener("fetch", e => {
   if (url.origin === basis.origin) {
     const pad = url.pathname.slice(basis.pathname.length);
     if (pad === "" || pad === "index.html") e.respondWith(netOfCache(e, basis.href));
-    else if (pad === "config.js") e.respondWith(netOfCache(e, new URL("config.js", basis).href));
+    else if (EIGEN.includes(pad)) e.respondWith(netOfCache(e, new URL(pad, basis).href));
   } else if (url.href.startsWith(SDK) || url.hostname === "fonts.googleapis.com" || url.hostname === "fonts.gstatic.com") {
     e.respondWith(uitCacheOfNet(e.request));
   }

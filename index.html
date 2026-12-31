@@ -32,6 +32,7 @@ button:disabled{opacity:.55;cursor:default}[hidden]{display:none!important}
 #datum{margin-top:22px;font-size:15px;color:var(--soft)}
 #wat{font-size:clamp(40px,12vw,76px);font-weight:800;line-height:1.05;letter-spacing:-.035em;margin:4px 0 10px}
 #uitleg{max-width:34em;color:var(--soft)}
+#wat.lang{font-size:clamp(30px,8vw,56px);line-height:1.15}
 #lees{background:var(--accent);color:#fff;border:0;width:100%;max-width:420px;min-height:58px;font-size:18px;font-weight:700;margin-top:20px}
 #lees.ja{background:var(--tint);color:var(--ink)}
 #week{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px;margin-top:22px;max-width:560px}
@@ -172,6 +173,7 @@ footer{border-top:1px solid var(--line);color:var(--soft);font-size:14px}
 </div></footer>
 
 <script src="config.js"></script>
+<script src="plan-chrono.js"></script>
 <script type="module">
 // Vaste versie van de Firebase Web SDK.
 const SDK="https://www.gstatic.com/firebasejs/13.5.1/"; // zelfde versie als in sw.js
@@ -181,33 +183,48 @@ if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(
 // De leesdagen staan ook in firestore.rules: verander je het plan, pas die dan mee aan.
 const BOEKEN=[["Marcus",16],["Handelingen",28],["Hebreeën",13],["Galaten",6],["Jakobus",5],["Matteüs",28],["Romeinen",16],["Efeziërs",6],["Filippenzen",4],["Kolossenzen",4],["Filemon",1],["Lucas",24],["1 Korintiërs",16],["2 Korintiërs",13],["1 Timoteüs",6],["2 Timoteüs",4],["Titus",3],["1 Johannes",5],["2 Johannes",1],["3 Johannes",1],["1 Petrus",5],["Johannes",21],["1 Tessalonicenzen",5],["2 Tessalonicenzen",3],["2 Petrus",3],["Judas",1],["Openbaring",22]];
 const MND=["januari","februari","maart","april","mei","juni","juli","augustus","september","oktober","november","december"],WD=["zo","ma","di","wo","do","vr","za"];
+// Twee plannen in dezelfde app: het NT-plan (elk jaar opnieuw) en, met ?plan=chrono, de hele Bijbel
+// chronologisch van 1 januari 2027 tot en met 30 juni 2028. Elk plan heeft een eigen groepscode.
+const CHRONOPLAN=new URLSearchParams(location.search).get("plan")==="chrono";
+const NAAM=CHRONOPLAN?"Chronologisch leesplan":"Bijbelleesplan NT";
 const PLAN=[];
-{
-  const h=BOEKEN.flatMap(([b,n])=>Array.from({length:n},(_,i)=>({b,h:i+1})));let k=0,n=0;
+const sleutel=d=>String(d.getMonth()+1).padStart(2,0)+String(d.getDate()).padStart(2,0);
+if(CHRONOPLAN){
+  window.CHRONO.forEach((t,i)=>{const d=new Date(2027,0,1+i);
+    const bk=[...new Set(t.split(";").map(x=>x.trim().match(/^(?:\d )?\p{L}{3,}/u)?.[0]).filter(Boolean))];
+    PLAN.push({j:d.getFullYear(),m:d.getMonth(),d:d.getDate(),k:sleutel(d),b:true,t,bk})});
+}else{
+  const h=BOEKEN.flatMap(([b,n])=>Array.from({length:n},(_,i)=>({b,t:b+" "+(i+1),bk:[b]})));let k=0,n=0;
   [31,28,31,30,31,30,31,31,30,31,30,31].forEach((len,m)=>{for(let d=1;d<=len;d++){n++;const r=n%7;
     PLAN.push({m,d,k:String(m+1).padStart(2,0)+String(d).padStart(2,0),...(n===365?{feest:1}:r===6||r===0?{}:h[k++])})}});
 }
-const LEES=PLAN.filter(x=>x.b),naamVan=x=>x.b+" "+x.h;
+const LEES=PLAN.filter(x=>x.b),naamVan=x=>x.t,N=LEES.length;
+const BOEKLIJST=[...new Set(LEES.flatMap(x=>x.bk))].map(b=>[b,LEES.filter(x=>x.bk.includes(b))]);
+const opDatum=d=>PLAN.find(x=>x.k===sleutel(d)&&(!x.j||x.j===d.getFullYear()));
 const $=i=>document.getElementById(i);
 const CODEVORM=/^[A-Za-z0-9_-]{20,64}$/, LETTERS="0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 
 // Groepscode uit de link; anders de laatst gebruikte op dit toestel.
+const PLEK=CHRONOPLAN?"groep-chrono":"groep",ZOEK=CHRONOPLAN?"?plan=chrono":"";
 let groep=location.hash.slice(1);
-if(!groep){try{groep=localStorage.getItem("groep")||""}catch{}if(groep)history.replaceState(null,"","#"+groep)}
+if(!groep){try{groep=localStorage.getItem(PLEK)||""}catch{}if(groep)history.replaceState(null,"","#"+groep)}
 addEventListener("hashchange",()=>location.reload());
-const link=()=>location.origin+location.pathname+"#"+groep;
+const link=()=>location.origin+location.pathname+ZOEK+"#"+groep;
 
 let nu=new Date(),jaar=nu.getFullYear(),maand=nu.getMonth(),mensen=[],klaar=false,toestel=null,toestelBekend=false,bewerk=false,herstellen=false,toonCode=false,instelOpen=false,vorige=null,open=new Set,wis=false,fout="",fb=null,uid=null;
-const sleutel=d=>String(d.getMonth()+1).padStart(2,0)+String(d.getDate()).padStart(2,0);
 const gedaan=(p,j=jaar)=>(p.years&&typeof p.years==="object"&&p.years["y"+j])||{};
-const tel=(p,j)=>{const g=gedaan(p,j);return LEES.filter(x=>g[x.k]).length};
+const af=(p,x,j=jaar)=>!!gedaan(p,x.j||j)[x.k];
+const tel=(p,j)=>LEES.filter(x=>af(p,x,j)).length;
 const ik=()=>toestel?mensen.find(p=>p.id===toestel.reader):undefined;
 const kan=()=>klaar&&!!ik();
-const totNu=()=>jaar<nu.getFullYear()?LEES:LEES.filter(x=>x.k<=sleutel(nu));
+const totNu=()=>CHRONOPLAN?LEES.filter(x=>x.j+x.k<=nu.getFullYear()+sleutel(nu)):jaar<nu.getFullYear()?LEES:LEES.filter(x=>x.k<=sleutel(nu));
+// Buiten de looptijd van het chronologische plan: toon het begin of het einde.
+if(CHRONOPLAN){const eerste=PLAN[0],laatste=PLAN[N-1],s0=nu.getFullYear()+sleutel(nu);
+  const x=s0<eerste.j+eerste.k?eerste:s0>laatste.j+laatste.k?laatste:null;if(x){jaar=x.j;maand=x.m}}
 // Gedachten
 let gedachten=[],denkKlaar=false,denkFout=false,aantal=100,gekozen="",eigen=null,getikt=false,wegZeker=false,mijn=new Map(),mijnId="",mijnStop=null,stopLijst=null,opties="";
-const denkId=k=>ik().id+"_y"+nu.getFullYear()+"_"+k;
-const hoofdstuk=k=>{const q=LEES.find(x=>x.k===k);return q?naamVan(q):""};
+const denkId=k=>ik().id+"_"+k; // k is "y2027_0105"
+const hoofdstuk=g=>{const q=LEES.find(x=>x.k===g.day&&(!x.j||"y"+x.j===g.year));return q?naamVan(q):""};
 // Let op: volg nooit een los document met onSnapshot als het ook geschreven wordt. Komt er dan een
 // andere luisteraar bij, dan kan de SDK het als "bestaat niet" bewaren. Daarom hier een zoekopdracht.
 function volgMijn(id){
@@ -240,11 +257,11 @@ function leesGezien(){
 function markeerGezien(t){gezien=Math.max(gezien,t);try{localStorage.setItem("gezien:"+groep,gezien)}catch{}}
 function zoekNieuw(namen,me){
   const van=x=>me&&x.reader!==me.id&&namen.has(x.reader);
-  const g=gedachten.filter(x=>van(x)&&hoofdstuk(x.day)),r=gedachten.flatMap(x=>reacties.get(x.id)||[]).filter(van);
+  const g=gedachten.filter(x=>van(x)&&hoofdstuk(x)),r=gedachten.flatMap(x=>reacties.get(x.id)||[]).filter(van);
   const ng=g.filter(x=>tijd(x)>gezien),nr=r.filter(x=>tijd(x)>gezien);
   [...ng,...nr].forEach(x=>nieuweIds.add(x.id));
   nieuwste=Math.max(0,...ng.map(tijd),...nr.map(tijd));
-  const getoond=new Set(gedachten.filter(x=>namen.has(x.reader)&&hoofdstuk(x.day)).slice(0,opBerichten?undefined:KORT).map(x=>x.id));
+  const getoond=new Set(gedachten.filter(x=>namen.has(x.reader)&&hoofdstuk(x)).slice(0,opBerichten?undefined:KORT).map(x=>x.id));
   verborgen=ng.some(x=>!getoond.has(x.id))||nr.some(x=>!getoond.has(x.thought));
   const delen=[];
   if(ng.length)delen.push(ng.length===1?"1 nieuwe gedachte":ng.length+" nieuwe gedachten");
@@ -295,7 +312,7 @@ function vulKaart(li,g,namen,me){
   const naam=r=>namen.get(r)+(me&&r===me.id?" (jij)":"");
   zetTekst(li.querySelector("b"),naam(g.reader));label(li.querySelector("b"),g.id);
   const wanneer=g.at?g.at.toDate().toLocaleDateString("nl-NL",{day:"numeric",month:"long"}):"";
-  zetTekst(li.querySelector(".bij"),hoofdstuk(g.day)+(g.year!=="y"+nu.getFullYear()?" ("+String(g.year).slice(1)+")":"")+(wanneer?", gedeeld op "+wanneer:""));
+  zetTekst(li.querySelector(".bij"),hoofdstuk(g)+(g.year!=="y"+nu.getFullYear()?" ("+String(g.year).slice(1)+")":"")+(wanneer?", gedeeld op "+wanneer:""));
   zetTekst(li.querySelector(".tekst"),g.text);
   li.querySelector(".reacties").replaceChildren(...(reacties.get(g.id)||[]).filter(r=>namen.has(r.reader)).map(r=>{
     const el=document.createElement("li");el.innerHTML=`<b></b><p class="rtekst"></p>`;
@@ -327,18 +344,19 @@ function tekenGedachten(){
   if(!klaar){$("nieuw").hidden=true;return}
   volgMijn(me?me.id:"");
   // keuzelijst: de hoofdstukken van dit jaar tot en met vandaag, nieuwste eerst
-  const keuze=LEES.filter(x=>x.k<=sleutel(nu)).reverse();
+  const keuze=(CHRONOPLAN?totNu():LEES.filter(x=>x.k<=sleutel(nu))).slice().reverse();
+  const waarde=q=>"y"+(q.j||nu.getFullYear())+"_"+q.k;
   $("deelvorm").hidden=!me||!keuze.length||denkFout;
   if(me&&keuze.length&&!denkFout){
     const nieuw=me.id+nu.getFullYear()+keuze.length;
     if(nieuw!==opties){opties=nieuw;const was=gekozen;
-      $("bij").replaceChildren(...keuze.map(q=>new Option(`${naamVan(q)} (${q.d} ${MND[q.m]})`,q.k)));
-      const k=was&&keuze.some(q=>q.k===was)?was:keuze[0].k;$("bij").value=k;
+      $("bij").replaceChildren(...keuze.map(q=>new Option(`${naamVan(q)} (${q.d} ${MND[q.m]})`,waarde(q))));
+      const k=was&&keuze.some(q=>waarde(q)===was)?was:waarde(keuze[0]);$("bij").value=k;
       if(k!==was)kiesGedachte(k)}
   }else if(opties){opties="";kiesGedachte("")}
   $("deelknop").textContent=eigen?"Bijwerken":"Delen";$("weghalen").hidden=!eigen;$("weghalen").textContent=wegZeker?"Zeker verwijderen?":"Verwijderen";
   const namen=new Map(mensen.map(p=>[p.id,p.name]));
-  const alle=gedachten.filter(g=>namen.has(g.reader)&&hoofdstuk(g.day)),zichtbaar=opBerichten?alle:alle.slice(0,KORT);
+  const alle=gedachten.filter(g=>namen.has(g.reader)&&hoofdstuk(g)),zichtbaar=opBerichten?alle:alle.slice(0,KORT);
   $("denkkop").textContent=opBerichten?"Alle berichten":"Gedachten";
   $("denkstatus").textContent=denkFout?"Gedachten zijn nu niet beschikbaar.":!denkKlaar?"Gedachten laden…":zichtbaar.length?"":"Nog niemand heeft iets gedeeld.";
   zoekNieuw(namen,me);
@@ -355,14 +373,19 @@ function tekenGedachten(){
 const zetTekst=(el,t)=>{el.textContent=t};
 
 function teken(){
-  const s=sleutel(nu),x=PLAN.find(p=>p.k===s),me=ik(),mijn=me&&me.id,hj=nu.getFullYear();
+  const s=sleutel(nu),x=opDatum(nu),me=ik(),mijn=me&&me.id,hj=nu.getFullYear();
   const dag=nu.toLocaleDateString("nl-NL",{weekday:"long",day:"numeric",month:"long"});
-  $("datum").textContent=x?`${dag}, dag ${PLAN.indexOf(x)+1} van 365`:dag;
+  $("datum").textContent=x?`${dag}, dag ${PLAN.indexOf(x)+1} van ${PLAN.length}`:dag;
+  if(CHRONOPLAN){const voor=nu<new Date(2027,0,1);
+    $("wat").textContent=x?naamVan(x):voor?"Bijna!":"Uitgelezen";
+    $("uitleg").textContent=x?"De hele Bijbel in chronologische volgorde, in anderhalf jaar.":voor?"Het plan begint op 1 januari 2027 met "+naamVan(PLAN[0])+".":"Het plan liep tot en met 30 juni 2028. Haal gerust nog in wat je wilt lezen.";
+  }else{
   $("wat").textContent=!x?"Schrikkeldag":x.b?naamVan(x):x.feest?"Verheug je!":"Bezinning";
   $("uitleg").textContent=!x?"Deze dag staat niet in het plan. Lees iets terug of haal een dag in.":x.b?`Hoofdstuk ${LEES.indexOf(x)+1} van 260.`:x.feest?"Het Nieuwe Testament is uit. Morgen begint het plan opnieuw bij Marcus 1.":"Vandaag geen nieuw hoofdstuk. Denk na over wat je las, of haal een dag in.";
-  const af=me&&x&&gedaan(me,hj)[s];
-  $("lees").hidden=!(x&&x.b&&kan());$("lees").textContent=af?"✓ Gelezen (tik om terug te draaien)":"Ik heb het gelezen";$("lees").className=af?"ja":"";
-  $("week").innerHTML=[-3,-2,-1,0,1,2,3].map(o=>{const d=new Date(nu.getFullYear(),nu.getMonth(),nu.getDate()+o),q=PLAN.find(p=>p.k===sleutel(d));
+  }
+  const gelezen=me&&x&&gedaan(me,hj)[s];
+  $("lees").hidden=!(x&&x.b&&kan());$("lees").textContent=gelezen?"✓ Gelezen (tik om terug te draaien)":"Ik heb het gelezen";$("lees").className=gelezen?"ja":"";
+  $("week").innerHTML=[-3,-2,-1,0,1,2,3].map(o=>{const d=new Date(nu.getFullYear(),nu.getMonth(),nu.getDate()+o),q=opDatum(d);
     return `<div class="${o?"":"nu"}">${WD[d.getDay()]}<b>${d.getDate()}</b><i>${me&&gedaan(me,d.getFullYear())[sleutel(d)]?"✓":q&&q.b?"○":"–"}</i></div>`}).join("");
   // melding
   const meedoen=klaar&&toestelBekend&&!me,toonForm=meedoen||(!!me&&bewerk);
@@ -377,31 +400,31 @@ function teken(){
   const rij=[...mensen].sort((a,b)=>(b.id===mijn)-(a.id===mijn)||String(a.name).localeCompare(String(b.name),"nl"));
   $("groep").replaceChildren(...rij.map(p=>{const n=tel(p),g=gedaan(p),el=document.createElement("details");
     el.dataset.id=p.id;el.open=open.has(p.id);
-    el.innerHTML=`<summary><div class="kop"><b></b><span><strong>${n}</strong> van 260</span></div>
-    <div class="baan"><i style="width:${n/2.6}%"></i><u style="left:${doel/2.6}%"></u></div>
-    <div class="kop soft"><span>${hs?(g[s]?"✓ Vandaag gelezen":"Vandaag nog niet gelezen"):Math.round(n/2.6)+"% gelezen"}</span><span>Per boek ▾</span></div></summary>
-    <div class="boeken">${BOEKEN.map(([b,t])=>{const c=LEES.filter(q=>q.b===b&&g[q.k]).length;return `<span class="${c===t?"af":""}">${b} ${c===t?"✓":c+"/"+t}</span>`}).join("")}</div>
+    el.innerHTML=`<summary><div class="kop"><b></b><span><strong>${n}</strong> van ${N}</span></div>
+    <div class="baan"><i style="width:${n/N*100}%"></i><u style="left:${doel/N*100}%"></u></div>
+    <div class="kop soft"><span>${hs?(g[s]&&x.k===s?"✓ Vandaag gelezen":"Vandaag nog niet gelezen"):Math.round(n/N*100)+"% gelezen"}</span><span>Per boek ▾</span></div></summary>
+    <div class="boeken">${BOEKLIJST.map(([b,l])=>{const t=l.length,c=l.filter(q=>af(p,q)).length;return `<span class="${c===t?"af":""}">${b} ${c===t?"✓":c+"/"+t}</span>`}).join("")}</div>
     ${p.id===mijn?`<div class="acties"><button data-doe="naam">Naam wijzigen</button><button data-doe="wis">${wis?"Zeker? Alle vinkjes en gedachten gaan weg":"Verwijderen"}</button></div>`:""}`;
     zetTekst(el.querySelector(".kop b"),(p.name||"Naamloos")+(p.id===mijn?" (jij)":""));
     return el}));
   if(!mensen.length){const p=document.createElement("p");p.className="soft";p.textContent=klaar?"Er doet nog niemand mee.":"Nog niets geladen.";$("groep").append(p)}
-  $("streep").textContent=mensen.length?`Het streepje op de balk is waar het plan nu is: ${doel} van 260 hoofdstukken.`:"";
+  $("streep").textContent=mensen.length?`Het streepje op de balk is waar het plan nu is: ${doel} van ${N} ${CHRONOPLAN?"dagen":"hoofdstukken"}.`:"";
   const menu=klaar&&(instelOpen||toonCode&&!!me);
   $("instel").hidden=!klaar;$("instel").setAttribute("aria-expanded",menu);$("instellingen").hidden=!menu;$("deel").hidden=!navigator.share;$("mijncode").hidden=!me;
   $("codevak").hidden=!(me&&toonCode);$("code").textContent=me&&toonCode?toestel.key.match(/.{1,5}/g).join("-"):"";
   // plan
-  const jaren=[...new Set([hj,jaar,...mensen.flatMap(p=>Object.keys(p.years||{}).map(y=>+y.slice(1)))])].filter(y=>y>2000&&y<3000).sort();
+  const jaren=CHRONOPLAN?[2027,2028]:[...new Set([hj,jaar,...mensen.flatMap(p=>Object.keys(p.years||{}).map(y=>+y.slice(1)))])].filter(y=>y>2000&&y<3000).sort();
   $("jaar").hidden=jaren.length<2;$("jaar").innerHTML=jaren.map(y=>`<option${y===jaar?" selected":""}>${y}</option>`).join("");
   $("maanden").innerHTML=MND.map((m,i)=>`<button data-m="${i}" aria-pressed="${i===maand}" aria-label="${m}">${m.slice(0,3).replace("maa","mrt")}</button>`).join("");
-  const dezeMaand=PLAN.filter(q=>q.m===maand);
+  const dezeMaand=PLAN.filter(q=>q.m===maand&&(!q.j||q.j===jaar));
   $("dagen").innerHTML=dezeMaand.map(q=>{
     const aan=me&&gedaan(me)[q.k],w=WD[new Date(jaar,q.m,q.d).getDay()];
     return `<li class="${q.k===s&&jaar===hj?"nu":""}"><button class="dag ${aan?"aan":""}" data-k="${q.k}" ${q.b?`aria-pressed="${!!aan}"`:""} ${q.b&&kan()?"":"disabled"}><span class="soft">${w} ${q.d}</span>${q.b?`<b>${naamVan(q)}</b><span class="wie soft"></span><span class="vak">${aan?"✓":""}</span>`:`<em>${q.feest?"Verheug je!":"Bezinning"}</em>`}</button></li>`}).join("");
   dezeMaand.forEach((q,i)=>{const el=$("dagen").children[i].querySelector(".wie");if(!el)return;
     const wie=mensen.filter(p=>p.id!==mijn&&gedaan(p)[q.k]).map(p=>String(p.name||"?"));
     zetTekst(el,wie.length>2?wie.length+" anderen":wie.join(", "))});
-  const mis=me?totNu().filter(q=>!gedaan(me)[q.k]).length:0;
-  $("inhaal").hidden=!kan()||(!mis&&!vorige);$("alles").hidden=!mis;$("alles").textContent=`Vink alles t/m ${jaar<hj?"31 december "+jaar:"vandaag"} af (${mis} open)`;$("terug").hidden=!vorige;
+  const mis=me?totNu().filter(q=>!af(me,q)).length:0;
+  $("inhaal").hidden=!kan()||(!mis&&!vorige);$("alles").hidden=!mis;$("alles").textContent=`Vink alles t/m ${!CHRONOPLAN&&jaar<hj?"31 december "+jaar:"vandaag"} af (${mis} open)`;$("terug").hidden=!vorige;
   if(fb)tekenGedachten();
 }
 
@@ -413,20 +436,20 @@ function schrijf(f){
   teken();
 }
 const ref=(...p)=>fb.doc(fb.db,"groups",groep,...p);
-function zet(j,dagen){ // dagen: [["0101",1],…]
+function zet(dagen){ // dagen: [[2027,"0101",1],…]
   const me=ik();if(!me||!dagen.length)return;
-  const paren=dagen.flatMap(([k,v])=>[new fb.FieldPath("years","y"+j,k),v]);
+  const paren=dagen.flatMap(([j,k,v])=>[new fb.FieldPath("years","y"+j,k),v]);
   schrijf(()=>fb.updateDoc(ref("readers",me.id),...paren));
 }
-const wissel=(j,k)=>{vorige=null;zet(j,[[k,gedaan(ik(),j)[k]?0:1]])};
+const wissel=(j,k)=>{vorige=null;zet([[j,k,gedaan(ik(),j)[k]?0:1]])};
 const nieuweSleutel=()=>Array.from(crypto.getRandomValues(new Uint8Array(20)),b=>LETTERS[b&31]).join(""); // 100 bits
 
 $("lees").onclick=()=>{if(kan())wissel(nu.getFullYear(),sleutel(nu))};
 $("dagen").onclick=e=>{const b=e.target.closest("[data-k]");if(b&&kan())wissel(jaar,b.dataset.k)};
 $("maanden").onclick=e=>{const b=e.target.closest("[data-m]");if(b){maand=+b.dataset.m;teken();$("maanden").children[maand].focus()}};
 $("jaar").onchange=e=>{jaar=+e.target.value;vorige=null;teken()};
-$("alles").onclick=()=>{const l=totNu().filter(q=>!gedaan(ik())[q.k]).map(q=>q.k);vorige={j:jaar,l};zet(jaar,l.map(k=>[k,1]))};
-$("terug").onclick=()=>{const v=vorige;vorige=null;zet(v.j,v.l.map(k=>[k,0]));teken()};
+$("alles").onclick=()=>{const l=totNu().filter(q=>!af(ik(),q)).map(q=>[q.j||jaar,q.k]);vorige=l;zet(l.map(([j,k])=>[j,k,1]))};
+$("terug").onclick=()=>{const v=vorige;vorige=null;zet(v.map(([j,k])=>[j,k,0]));teken()};
 $("mee").onsubmit=e=>{e.preventDefault();const n=$("naam").value.trim();if(!n||!klaar)return;const me=ik();
   bewerk=false;$("naam").value="";
   if(me){schrijf(()=>fb.updateDoc(ref("readers",me.id),{name:n}));return}
@@ -460,13 +483,13 @@ async function kopieer(tekst){
 }
 $("kopieer").onclick=()=>kopieer(link());
 $("kopieercode").onclick=()=>kopieer($("code").textContent);
-$("deel").onclick=()=>navigator.share({title:"Bijbelleesplan NT",text:"Lees je mee?",url:link()}).catch(()=>{});
+$("deel").onclick=()=>navigator.share({title:NAAM,text:"Lees je mee?",url:link()}).catch(()=>{});
 $("instel").onclick=()=>{const open=!$("instellingen").hidden;instelOpen=!open;if(open)toonCode=false;teken()};
 $("mijncode").onclick=()=>{toonCode=!toonCode;teken()};
 $("bij").onchange=()=>{kiesGedachte($("bij").value);tekenGedachten()};
 $("gedachte").oninput=()=>{getikt=true;$("gedeeld").textContent=""};
 $("deelvorm").onsubmit=e=>{e.preventDefault();const t=$("gedachte").value.trim(),me=ik();if(!t||!me||!gekozen)return;
-  const d={reader:me.id,year:"y"+nu.getFullYear(),day:gekozen,text:t,at:fb.serverTimestamp()},id=denkId(gekozen);
+  const [year,day]=gekozen.split("_"),d={reader:me.id,year,day,text:t,at:fb.serverTimestamp()},id=denkId(gekozen);
   getikt=false;wegZeker=false;$("gedeeld").textContent="Gedeeld.";
   schrijf(()=>fb.setDoc(ref("thoughts",id),d))};
 $("weghalen").onclick=()=>{if(!ik()||!gekozen)return;
@@ -481,12 +504,12 @@ function toonPagina(){
 }
 function naarBerichten(){
   if(opBerichten)return;
-  history.pushState({uitApp:true},"","?berichten#"+groep);toonPagina();scrollTo(0,0);
+  history.pushState({uitApp:true},"",(CHRONOPLAN?"?plan=chrono&berichten":"?berichten")+"#"+groep);toonPagina();scrollTo(0,0);
 }
 $("allesberichten").onclick=naarBerichten;
 $("terugknop").onclick=()=>{
   if(history.state?.uitApp)return history.back();
-  history.replaceState(null,"",location.pathname+"#"+groep);toonPagina();scrollTo(0,0);
+  history.replaceState(null,"",location.pathname+ZOEK+"#"+groep);toonPagina();scrollTo(0,0);
 };
 addEventListener("popstate",toonPagina);
 $("nieuw").onclick=()=>{
@@ -556,12 +579,16 @@ async function start(){
       mensen=s.docs.map(q=>({...q.data(),id:q.id}));
       // Offline is de bewaarde kopie genoeg om door te gaan.
       if(!s.metadata.fromCache||s.size){klaar=true;clearTimeout(t);if(fout===traag)fout=""}
-      if(!s.metadata.fromCache){try{localStorage.setItem("groep",groep)}catch{}}
+      if(!s.metadata.fromCache){try{localStorage.setItem(PLEK,groep)}catch{}}
       teken();
     },weg);
     volgGedachten();
   });
 }
+document.title=NAAM;document.querySelector("h1").textContent=NAAM;
+if(CHRONOPLAN){$("wat").classList.add("lang");$("tips").hidden=true;
+  document.querySelector("footer .in").textContent="Chronologisch Bijbelleesrooster, versie 2.0, van www.kaleo.nl, verdeeld over anderhalf jaar.";
+  document.querySelector("footer .in").lang="nl"}
 toonPagina();start();
 </script>
 </body>

@@ -130,7 +130,12 @@ test('een vol jaar (alles afgevinkt, meerdere jaren) blijft binnen de grenzen va
     if (n !== 365 && r !== 6 && r !== 0) dagen.push(String(m + 1).padStart(2, '0') + String(dag).padStart(2, '0')); } });
   for (const jaar of ['y2026', 'y2027', 'y2040'])
     await ok(setDoc(d(a, 'readers', 'r1'), { years: { [jaar]: Object.fromEntries(dagen.map(k => [k, 1])) } }, { merge: true }));
-  await nee(vink(a, 'r1', 'y2026', '0106', 1)); // bezinningsdag
+  await ok(vink(a, 'r1', 'y2028', '0229', 1));
+  await ok(vink(a, 'r1', 'y2026', '0106', 1)); // bezinningsdag in het NT-plan, leesdag in het chronologische
+  for (const dag of ['0230', '0431', '1301', '0100']) await nee(vink(a, 'r1', 'y2026', dag, 1));
+  const alles = {};
+  lengtes.forEach((len, m) => { for (let dag = 1; dag <= len; dag++) alles[String(m + 1).padStart(2, '0') + String(dag).padStart(2, '0')] = 1; });
+  await ok(setDoc(d(a, 'readers', 'r1'), { years: { y2027: alles } }, { merge: true }));
 });
 
 const gedachte = (db, reader, extra = {}, id) => {
@@ -149,7 +154,7 @@ test('gedachten: iedereen in de groep leest, ieder schrijft alleen onder eigen n
   await nee(gedachte(b, 'r1'));
   await nee(deleteDoc(d(b, 'thoughts', 'r1_y2026_1221')));
   await nee(gedachte(b, 'r2', {}, 'r1_y2026_1221'));
-  for (const fout of [{ text: '' }, { text: ' \n ' }, { text: 'x'.repeat(501) }, { text: 5 }, { day: '0106' }, { day: '12211221' }, { year: 'y1999' }, { at: new Date(0) }, { extra: 1 }])
+  for (const fout of [{ text: '' }, { text: ' \n ' }, { text: 'x'.repeat(501) }, { text: 5 }, { day: '0230' }, { day: '12211221' }, { year: 'y1999' }, { at: new Date(0) }, { extra: 1 }])
     await nee(gedachte(a, 'r1', fout));
   await ok(gedachte(a, 'r1', { text: 'x'.repeat(500), day: '1219' }));
   await ok(deleteDoc(d(a, 'thoughts', 'r1_y2026_1221')));

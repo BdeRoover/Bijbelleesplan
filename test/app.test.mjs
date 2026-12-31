@@ -15,6 +15,7 @@ const CODE = 'testgroepscode-0123456789abcdef';
 const root = new URL('../', import.meta.url), sdk = new URL('node_modules/firebase/', import.meta.url);
 const server = createServer((q, r) => {
   const pad = q.url.split('?')[0];
+  if (pad === '/plan-chrono.js') { r.setHeader('content-type', 'text/javascript'); return r.end(readFileSync(new URL('plan-chrono.js', root))); }
   if (pad === '/sw.js') { r.setHeader('content-type', 'text/javascript'); try { return r.end(readFileSync(new URL('sw.js', root))); } catch { r.statusCode = 404; return r.end(); } }
   if (pad === '/config.js') { r.setHeader('content-type', 'text/javascript');
     return r.end('window.FIREBASE_CONFIG={apiKey:"test",authDomain:"demo-bijbel.firebaseapp.com",projectId:"demo-bijbel",appId:"1:1:web:1"};window.FIREBASE_EMULATOR={host:"127.0.0.1",auth:9099,firestore:8080};'); }
@@ -162,6 +163,37 @@ try {
   const fout = await telefoon();
   await fout.goto('http://127.0.0.1:5055/#verkeerde-code-0123456789');
   await fout.waitForSelector('#status:has-text("werkt niet")');
+
+  // Het chronologische plan: eigen groep, eigen naam, vinkjes per datum over twee jaren.
+  const CHRONOCODE = 'chronotestcode-0123456789abcdef';
+  await env.withSecurityRulesDisabled(c => setDoc(doc(c.firestore(), 'groups', CHRONOCODE), {}));
+  const op = async datum => {
+    const p = await telefoon();
+    await p.clock.setFixedTime(datum);
+    await p.goto('http://127.0.0.1:5055/?plan=chrono#' + CHRONOCODE);
+    await p.reload();
+    return p;
+  };
+  const vroeg = await op('2026-12-31T12:00:00');
+  await vroeg.waitForSelector('#wat:has-text("Bijna!")');
+  assert.equal(await vroeg.title(), 'Chronologisch leesplan');
+  assert.equal(await vroeg.locator('#tips').isVisible(), false);
+  const c = await op('2028-02-29T12:00:00');
+  await doeMee(c, 'Chris');
+  assert.match(await c.locator('#datum').textContent(), /dag 425 van 547/);
+  await c.click('#lees');
+  await wacht(stand(c, 'Chris'), '1');
+  await c.click('#alles');
+  await wacht(stand(c, 'Chris'), '425');
+  await c.click('#terug');
+  await wacht(stand(c, 'Chris'), '1');
+  await c.fill('#gedachte', 'Schrikkeldag');
+  await c.click('#deelknop');
+  await c.waitForSelector('#gedachten li:has-text("Schrikkeldag")');
+  await c.click('#allesberichten');
+  assert.match(c.url(), /plan=chrono&berichten#chrono/);
+  await c.reload();
+  await c.waitForSelector('#gedachten li:has-text("Schrikkeldag")');
 
   assert.deepEqual(fouten, []);
   console.log('APP OK');

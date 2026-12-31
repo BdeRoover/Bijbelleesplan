@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "cd .. && test/node_modules/.bin/firebase emulators:exec --project demo-bijbel \"node --test test/rules.test.mjs\"",
+    "test": "cd .. && node --test test/plan.test.mjs && test/node_modules/.bin/firebase emulators:exec --project demo-bijbel \"node --test test/rules.test.mjs\"",
     "test:app": "cd .. && test/node_modules/.bin/firebase emulators:exec --project demo-bijbel \"node test/app.test.mjs\""
   },
   "devDependencies": {
