@@ -180,7 +180,7 @@ try {
   assert.equal(await vroeg.locator('#tips').isVisible(), false);
   const c = await op('2028-02-29T12:00:00');
   await doeMee(c, 'Chris');
-  assert.match(await c.locator('#datum').textContent(), /dag 425 van 547/);
+  assert.match(await c.locator('#datum').textContent(), /dag 425 van 731/);
   await c.click('#lees');
   await wacht(stand(c, 'Chris'), '1');
   await c.click('#alles');

@@ -20,11 +20,11 @@ function hoofdstukken(dagen) {
   return uit;
 }
 
-test('chronologisch rooster: 547 dagen met alle 1189 hoofdstukken van 66 boeken', () => {
+test('chronologisch rooster: 731 dagen met alle 1189 hoofdstukken van 66 boeken', () => {
   const dagen = window.CHRONO;
-  assert.equal(dagen.length, 547);
+  assert.equal(dagen.length, 731);
   assert.equal(dagen[0], 'Genesis 1; 2');
-  assert.equal(dagen[546], 'Openbaring 20; 21; 22');
+  assert.equal(dagen[730], 'Openbaring 21; 22');
   const alle = new Set(hoofdstukken(dagen));
   assert.equal(alle.size, 1189);
   assert.equal(new Set([...alle].map(h => h.replace(/ \d+$/, ''))).size, 66);

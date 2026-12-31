@@ -21,7 +21,7 @@ De uitnodigingslink is `https://<gebruiker>.github.io/<repository>/#<groepscode>
 ## Twee plannen
 
 - **NT-plan:** `.../#<groepscode>`
-- **Chronologisch** (hele Bijbel, 1 januari 2027 t/m 30 juni 2028): `.../?plan=chrono#<groepscode>`. De lezingen staan in `plan-chrono.js`, naar het rooster van www.kaleo.nl (versie 2.0).
+- **Chronologisch** (hele Bijbel, 1 januari 2027 t/m 31 december 2028): `.../?plan=chrono#<groepscode>`. De lezingen staan in `plan-chrono.js`, naar het rooster van www.kaleo.nl (versie 2.0).
 
 Maak voor elk plan een **eigen groepscode** (stap 6 en 7), anders lopen de vinkjes door elkaar.
 
